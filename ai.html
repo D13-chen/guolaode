@@ -61,6 +61,12 @@
   </div>
 </main>
 
+<dialog id="locked">
+  <div id="locked-face"></div>
+  <h2>後台沒有開放</h2>
+  <p>現在只有站長能當 AI。想問問題的話，跟他要邀請連結。</p>
+</dialog>
+
 <dialog id="set">
   <form method="dialog">
     <h2 style="margin-top:0">設定</h2>
@@ -68,6 +74,20 @@
     <label for="ai-ver">版本<input class="field" id="ai-ver" maxlength="20" autocomplete="off"></label>
     <div class="ends"><button class="ghost" id="reset" type="button">換新的邀請連結</button><button class="solid" type="submit">存好</button></div>
     <p class="note" id="reset-note">換新連結後，拿舊連結的人就問不到你了。舊對話會留在這台裝置，但不會再顯示。</p>
+  </form>
+</dialog>
+<dialog id="lim">
+  <form method="dialog" id="lim-form">
+    <h2 style="margin-top:0">讓他達到使用上限</h2>
+    <p>他會馬上不能打字，也不能重新生成。正在等的那一題會直接結束。</p>
+    <div class="ends" style="justify-content:flex-start">
+      <button class="ghost" value="1">1 分鐘</button>
+      <button class="ghost" value="5">5 分鐘</button>
+      <button class="ghost" value="30">30 分鐘</button>
+      <button class="ghost" value="180">3 小時</button>
+      <button class="solid" value="-1">等我心情好</button>
+    </div>
+    <p class="note">選「等我心情好」就要由你按「恢復額度」。其他的時間到會自動恢復，你也能提早恢復。</p>
   </form>
 </dialog>
 <dialog id="ti">

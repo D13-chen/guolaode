@@ -1,13 +1,37 @@
 // AI 後台：你扮演 AI
-import { $, el, icons, face, md, okImg, okText, openStore, pref, copy, toast, dur, composer, DEFAULT_AI } from './common.js';
-import { openRoom, newId, newSecret, isSecret, roomId } from './net.js';
+import { $, el, icons, face, md, okImg, okText, openStore, pref, copy, toast, dur, composer, wall, active, left, DEFAULT_AI, OWNER } from './common.js';
+import { openRoom, newId, newSecret, isSecret, roomId, ownerMark } from './net.js';
 import { createPad } from './draw.js';
 
 // 想加自己的梗，改這兩排就好
-const STATES = ['正在搜尋網路', '翻課本中', '問隔壁同學中', '泡咖啡中', '假裝在思考', '重新開機中', '去上廁所了', '正在驗算'];
-const CANNED = ['這是一個很棒的問題！', '你說得對，我剛剛搞錯了。', '抱歉，我無法協助這個要求。', '你已達到今天的使用上限，請三小時後再試。', '需要我幫你整理成表格嗎？', '身為一個 AI，我也想下班。'];
+const STATES = [
+  '正在搜尋網路', '翻課本中', '問隔壁同學中', '泡咖啡中', '假裝在思考', '重新開機中', '去上廁所了', '正在驗算',
+  '正在問 ChatGPT', '題目看不懂，再看一次', '正在擲筊，已經三個笑筊', '被媽媽叫去倒垃圾', '剛剛睡著了，重新思考',
+  '正在數手指頭', '寫到一半發現寫錯', '正在說服自己這是對的', '手機剩 3% 電', '偷看隔壁的答案', '正在燒肝',
+  '跟老闆吵加班費', '假裝沒看到這題', '電風扇開始大叫', '正在等紅燈', '正在通靈',
+];
+const CANNED = [
+  '這是一個很棒的問題！', '你說得對，我剛剛搞錯了。', '抱歉，我無法協助這個要求。',
+  '需要我幫你整理成表格嗎？', '身為一個 AI，我也想下班。',
+  '先說結論：我不知道。', '這題超出我的薪水範圍。', '根據我剛剛編的資料，答案是肯定的。', '好問題，下一題。',
+  '我的知識只更新到昨晚睡著之前。', '這題我會，但我不想講。', '建議你去問真的 AI。', '答案是 67。', '你這題有附加班費嗎？',
+  '讓我用更簡單的方式解釋：就是這樣。', '為了省電，我只回答一半：因為', '剛剛那句你就當沒看到。', '抱歉久等了，我剛剛在吃飯。',
+  '先確認一下，你是機器人嗎？因為我不是。', '以上內容純手工打字，錯字也是手工的。', '照這個寫作業，後果自負。',
+];
 const SLOW = 90; // 讓同學等超過幾秒，計時器變紅
 const PLAYER_GONE = 90_000;
+
+// ---------- 門鎖：沒有專屬連結的人停在這裡，後面都不會執行 ----------
+if (OWNER) {
+  const given = location.hash.slice(1);
+  if (given) history.replaceState(null, '', location.pathname);
+  if (isSecret(given) && (await ownerMark(given)) === OWNER) pref.set('owner', given);
+  if ((await ownerMark(pref.get('owner', ''))) !== OWNER) {
+    $('#locked-face').innerHTML = face('off', 60);
+    wall($('#locked'));
+    await new Promise(() => {});
+  }
+}
 
 const lane = $('#lane'), thread = $('#thread'), input = $('#input');
 const convs = new Map(), peers = new Map(), drafts = new Map();
@@ -38,14 +62,20 @@ const side = (on) => { document.body.classList.toggle('show-side', on); $('#scri
 $('#menu').onclick = () => side(true);
 $('#scrim').onclick = () => side(false);
 $('#invite').onclick = () => open(null);
-$('#states').append(...STATES.map((s) => el('button', { type: 'button', onclick: () => tell(s) }, s)),
-  el('button', { type: 'button', onclick: () => { const s = input.value.trim().slice(0, 60); if (!s) return toast('先在輸入框打字，再按這顆'); tell(s); input.value = ''; fit(); paintSend(); } }, '用輸入框的字當狀態'));
-$('#canned').append(...CANNED.map((s) => el('button', { type: 'button', onclick: () => {
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+for (const x of [$('#states'), $('#canned')]) { // 滑鼠滾輪也能左右捲
+  x.addEventListener('wheel', (e) => { if (e.deltaY && !e.shiftKey) { x.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+}
+const insert = (s) => {
   input.setRangeText(s, input.selectionStart, input.selectionEnd, 'end');
   input.focus();
   fit();
   paintSend();
-} }, s)));
+};
+$('#states').append(el('button', { type: 'button', onclick: () => tell(pick(STATES)) }, '隨機一個'), ...STATES.map((s) => el('button', { type: 'button', onclick: () => tell(s) }, s)),
+  el('button', { type: 'button', onclick: () => { const s = input.value.trim().slice(0, 60); if (!s) return toast('先在輸入框打字，再按這顆'); tell(s); input.value = ''; fit(); paintSend(); } }, '用輸入框的字當狀態'));
+$('#canned').append(el('button', { type: 'button', onclick: () => insert(pick(CANNED)) }, '隨機一句'),
+  ...CANNED.map((s) => el('button', { type: 'button', onclick: () => insert(s) }, s)));
 $('#draw').onclick = () => setDraw(!drawing);
 const fit = composer(input, () => reply());
 input.addEventListener('input', () => paintSend());
@@ -81,6 +111,30 @@ $('#ti form').onsubmit = () => {
   paintHead();
   paintList();
 };
+
+// ---------- 使用上限：真的鎖住他的輸入框 ----------
+const limits = new Map(Object.entries(pref.get('limits', {}))); // 同學 id → { until, v }
+const limited = (pid) => active(limits.get(pid));
+let wasLimited = '';
+function setLimit(pid, until) {
+  const l = { until, v: Date.now() };
+  limits.set(pid, l);
+  pref.set('limits', Object.fromEntries(limits));
+  net.reliable(pid, { k: 'lim', ...l });
+  for (const c of convs.values()) {
+    const t = c.pid === pid && until && pendingOf(c);
+    if (!t) continue;
+    t.state = 'limited';
+    store.put(c);
+    paint(c, t);
+  }
+  paintList();
+  paintLive();
+}
+$('#lim').addEventListener('close', () => {
+  const v = +$('#lim').returnValue;
+  if (v && cur) setLimit(cur.pid, v === -1 ? -1 : Date.now() + v * 60_000);
+});
 
 let audio = null;
 addEventListener('pointerdown', () => { audio ??= new AudioContext(); audio.resume(); });
@@ -123,6 +177,7 @@ function paintList() {
     const w = pendingOf(c);
     return el('button', { type: 'button', class: 'conv', 'aria-current': String(c === cur), onclick: () => open(c) },
       el('b', { class: 'clip' }, c.nick), el('small', { class: 'clip' }, c.title),
+      !w && limited(c.pid) && el('span', { class: 'wait' }, '已達上限'),
       w && el('span', { class: 'wait' + (waited(w) > SLOW ? ' long' : ''), 'data-since': w.at }, dur(waited(w))));
   }));
   if (!all.length) $('#list').append(el('p', { class: 'note', style: 'padding:4px 10px;margin:0' }, '還沒有人來問'));
@@ -133,10 +188,15 @@ function paintHead() {
   $('#retitle').hidden = !cur;
 }
 function paintLive() {
-  const t = pendingOf(cur);
-  $('#live').replaceChildren(...(t
+  const t = pendingOf(cur), l = cur && limits.get(cur.pid), locked = active(l);
+  const lock = locked
+    ? el('button', { type: 'button', class: 'ghost lock', onclick: () => setLimit(cur.pid, 0) }, '恢復額度')
+    : el('button', { type: 'button', class: 'ghost lock', onclick: () => { $('#lim').returnValue = ''; $('#lim').showModal(); } }, '達到使用上限');
+  $('#live').replaceChildren(...(locked
+    ? [el('span', {}, '他被鎖住了，不能打字。'), l.until === -1 ? el('span', {}, '等你恢復') : el('span', { 'data-until': l.until }, `還有 ${left(l)}`)]
+    : t
     ? [drawing && el('div', { class: 'topic' }, `題目：${t.text || '看他附的照片'}`), el('span', {}, '他現在看到：', el('b', {}, t.log.at(-1)?.text ?? (t.mode === 'draw' ? '正在畫' : '思考中'))), el('span', { 'data-since': t.at }, dur(waited(t)))].filter(Boolean)
-    : [el('span', {}, '沒有等待中的問題，等他問下一題。')]));
+    : [el('span', {}, '沒有等待中的問題，等他問下一題。')]), lock);
   $('#states').hidden = !t;
   paintSend();
 }
@@ -191,7 +251,8 @@ function turnNode(t) {
       a.text && el('div', { class: 'answer' }, md(a.text)),
       el('div', { class: 'meta' }, [t.as.length > 1 && `第 ${i + 1} 版`, `想了 ${dur(a.sec)}`, a.ok ? '已送達' : online(cur.pid) ? '傳送中' : '他不在線上，回來就會收到', a.fb === 1 && '他按了讚', a.fb === -1 && '他按了倒讚'].filter(Boolean).join('，')))),
     t.state === 'pending' && t.n > 0 && el('p', { class: 'note' }, '他按了重新生成，要你再答一次。'),
-    t.state === 'stopped' && el('p', { class: 'note' }, '他等不下去，按了停止。'));
+    t.state === 'stopped' && el('p', { class: 'note' }, '他等不下去，按了停止。'),
+    t.state === 'limited' && el('p', { class: 'note' }, '他達到使用上限，這題不用答了。'));
 }
 
 // ---------- 動作 ----------
@@ -234,6 +295,8 @@ function onMessage(m) {
   net.peerSeen(m.f);
   if (m.k === 'hi') {
     beat();
+    const l = limits.get(m.f); // 每次打招呼都重報一次，漏掉的會補上
+    net.send(m.f, { k: 'lim', until: active(l) ? l.until : 0, v: l?.v ?? Date.now() });
     const nick = okText(m.nick, 16);
     for (const c of convs.values()) if (nick && c.pid === m.f && c.nick !== nick) { c.nick = nick; store.put(c); paintList(); if (c === cur) paintHead(); }
     return;
@@ -248,6 +311,12 @@ function onMessage(m) {
     else if (!(m.n > t.n)) return;
     Object.assign(t, { n: +m.n || 0, state: 'pending', at: Date.now(), log: [] });
     c.upd = Date.now();
+    if (limited(m.f)) { // 剛好在鎖住的瞬間送出來的
+      t.state = 'limited';
+      store.put(c);
+      net.reliable(m.f, { k: 'lim', ...limits.get(m.f), shut: t.id });
+      return paint(c, t);
+    }
     store.put(c);
     beep();
     if (!cur) open(c);
@@ -292,6 +361,9 @@ async function boot() {
       x.textContent = dur(s);
       if (x.classList.contains('wait')) x.classList.toggle('long', s > SLOW);
     }
+    for (const x of document.querySelectorAll('[data-until]')) x.textContent = `還有 ${left({ until: +x.dataset.until })}`;
+    const now = [...limits.keys()].filter(limited).join();
+    if (now !== wasLimited) { wasLimited = now; paintList(); paintLive(); }
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { net.wake(); beat(); } });
   addEventListener('pageshow', (e) => { if (e.persisted) { bye(); net.wake(); beat(); } });

@@ -17,6 +17,7 @@ if not base:
     base = f'http://localhost:{srv.server_port}/'
 base = base.rstrip('/') + '/'
 WAIT = 20_000
+KEY = (ROOT / '後台連結.txt').read_text(encoding='utf8').strip().split('#')[1]  # 站長的鑰匙，不進 git
 results, errors = [], []
 
 
@@ -66,8 +67,21 @@ with sync_playwright() as pw:
     bc = br.new_context(viewport={'width': 1200, 'height': 800}, locale='zh-TW', color_scheme='dark')
     h, a, b = watch(hc.new_page(), '後台'), watch(ac.new_page(), 'A'), watch(bc.new_page(), 'B')
 
-    h.goto(base + 'ai.html')
+    def locked():
+        for tail in ('', '#' + 'A' * 22):
+            c = br.new_context(); p = c.new_page(); socks = []
+            p.on('websocket', lambda w: socks.append(w.url)); p.goto(base + 'ai.html' + tail)
+            expect(p.locator('#locked')).to_be_visible(); p.keyboard.press('Escape'); p.keyboard.press('Escape'); p.wait_for_timeout(1500)
+            expect(p.locator('#locked')).to_be_visible(); expect(p.locator('main')).to_be_hidden()
+            assert p.input_value('#link') == '' and not socks and p.locator('#states button').count() == 0, '沒鎖住'
+            shot(p, '00-locked'); c.close()
+    check('沒有專屬連結（或鑰匙亂猜）進不了後台', locked)
+
+    h.goto(base + 'ai.html#' + KEY)
+    expect(h.locator('#link')).not_to_have_value('', timeout=WAIT)
+    assert KEY not in h.url, '鑰匙還留在網址列'
     link = h.input_value('#link')
+    assert KEY not in link, '邀請連結洩漏了鑰匙'
     check('後台連上線、有連結和 QR', lambda: (expect(h.locator('#status')).to_have_text('上班中', timeout=WAIT), expect(h.locator('#qr svg')).to_be_visible()))
     shot(h, '01-host-start')
 
@@ -78,6 +92,7 @@ with sync_playwright() as pw:
         a.fill('#nick', '小明'); a.click('#hi button')
         expect(a.locator('#status')).to_have_text('上班中', timeout=WAIT)
         expect(a.locator('.fine')).to_contain_text('這不是 Claude')
+        expect(a.locator('a[href="ai.html"]').first).to_be_hidden()
         no_overflow(a); shot(a, '03-player-empty')
     check('同學 A 進場、看到「不是 Claude」、看到你在線上', enter)
 
@@ -113,6 +128,15 @@ with sync_playwright() as pw:
         a.click('button[aria-label="答得好"]')
         expect(h.locator('.meta')).to_contain_text('他按了讚', timeout=WAIT)
     check('按讚傳到後台', rate)
+
+    def chips():
+        h.click('#canned button:has-text("隨機一句")'); assert len(h.input_value('#input')) > 3
+        h.fill('#input', '')
+        h.locator('#canned').hover(); h.mouse.wheel(0, 400); h.wait_for_timeout(200)
+        assert h.evaluate("document.querySelector('#canned').scrollLeft") > 100, '滾輪捲不動'
+        h.click('#canned button:has-text("答案是 67。")'); assert h.input_value('#input') == '答案是 67。'
+        h.fill('#input', '')
+    check('罐頭回覆：隨機、滾輪左右捲、點了放進輸入框', chips)
 
     def regen():
         a.click('button[aria-label="重新生成"]')
@@ -203,6 +227,31 @@ with sync_playwright() as pw:
         expect(a.locator('#model')).to_have_text('Oops 6.8', timeout=WAIT)
     check('改版本名稱，同學那邊馬上變', rename)
 
+    def limit():
+        ask(a, '最後一題'); h.click('.conv:has-text("小明")')
+        expect(h.locator('.live')).to_contain_text('他現在看到', timeout=WAIT)
+        h.click('.lock'); shot(h, '14-host-limit'); h.click('#lim button[value="-1"]')
+        expect(a.locator('#limit')).to_be_visible(timeout=WAIT)
+        expect(a.locator('#limit')).to_contain_text('使用上限'); expect(a.locator('#input')).to_be_disabled(); expect(a.locator('#send')).to_be_disabled()
+        expect(a.locator('.turn').last).to_contain_text('額度用完了'); expect(a.locator('.turn').last.locator('button[aria-label="重新生成"]')).to_be_disabled()
+        expect(h.locator('.turn').last).to_contain_text('這題不用答了'); expect(h.locator('.live')).to_contain_text('他被鎖住了')
+        shot(a, '15-player-limit'); no_overflow(a)
+        a.reload(); expect(a.locator('#input')).to_be_disabled(timeout=WAIT)   # 重新整理也逃不掉
+        a.click('#menu'); a.click('#new'); expect(a.locator('#input')).to_be_disabled()  # 開新對話也逃不掉
+        for x in a.locator('#ideas button').all(): expect(x).to_be_disabled()
+        expect(b.locator('#input')).to_be_enabled(); expect(b.locator('#limit')).to_be_hidden()  # 另一個同學不受影響
+        h.click('.lock'); expect(a.locator('#input')).to_be_enabled(timeout=WAIT); expect(a.locator('#limit')).to_be_hidden()
+        a.click('#menu'); a.click('#list button')
+    check('達到使用上限：打不了字、重新整理和新對話都沒用、不影響別人、可恢復', limit)
+
+    def limit_expire():
+        h.click('.lock'); h.click('#lim button[value="1"]')
+        expect(a.locator('#limit-when')).to_contain_text('秒恢復', timeout=WAIT); expect(a.locator('#input')).to_be_disabled()
+        expect(a.locator('#input')).to_be_enabled(timeout=70_000); expect(h.locator('.lock')).to_have_text('達到使用上限', timeout=5000)
+        ask(a, '我回來了'); expect(h.locator('.ask').last).to_contain_text('我回來了', timeout=WAIT)
+        answer(h, '歡迎回來'); expect(a.locator('.turn').last).to_contain_text('歡迎回來', timeout=WAIT)
+    check('鎖 1 分鐘，時間到自動恢復、能繼續問', limit_expire)
+
     def small_host():
         h.set_viewport_size({'width': 390, 'height': 664}); no_overflow(h)  # iPhone Safari 扣掉網址列的高度
         ask(a, '再畫一張', draw=True); expect(h.locator('.pad-canvas')).to_be_visible(timeout=WAIT)
@@ -213,7 +262,7 @@ with sync_playwright() as pw:
     check('用手機當 AI：畫布和送出鍵都在畫面內', small_host)
 
     def lost():
-        p = br.new_context().new_page(); p.goto(base); expect(p.locator('#lost')).to_be_visible(); p.close()
+        p = br.new_context().new_page(); p.goto(base); expect(p.locator('#lost')).to_be_visible(); p.keyboard.press('Escape'); p.keyboard.press('Escape'); expect(p.locator('#lost')).to_be_visible(); expect(p.locator('main')).to_be_hidden(); assert not any(x.is_visible() for x in p.locator('a[href="ai.html"]').all()); p.close()
     check('沒有邀請連結進不去', lost)
 
     check('沒有程式錯誤', lambda: (_ for _ in ()).throw(AssertionError(errors)) if errors else None)

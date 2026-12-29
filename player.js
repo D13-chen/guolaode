@@ -1,5 +1,5 @@
 // 同學的頁面：問問題
-import { $, el, icons, face, md, okImg, okText, shrink, openStore, pref, copy, toast, dur, composer, DEFAULT_AI } from './common.js';
+import { $, el, icons, face, md, okImg, okText, shrink, openStore, pref, copy, toast, dur, composer, wall, active, left, DEFAULT_AI, OWNER } from './common.js';
 import { openRoom, newId, isSecret, roomId } from './net.js';
 
 const IDEAS = [
@@ -13,6 +13,7 @@ let cur = null; // null＝還沒送出第一句的新對話
 let nick = pref.get('nick', '');
 let host = { ...DEFAULT_AI, on: false, last: 0 };
 let links = 0, net = null, store = null, mode = 'text', photo = null;
+let lim = { until: 0, v: 0 }, limKey = '', wasLimited = false; // 使用上限
 const fresh = new Set(); // 剛收到、要播打字動畫的回答
 
 let me = pref.get('pid');
@@ -28,6 +29,7 @@ $('#draw').append('畫圖');
 $('#thumb button').innerHTML = icons.close;
 $('#hi-face').innerHTML = face('idle', 60);
 $('#lost-face').innerHTML = face('off', 60);
+if (!OWNER) for (const x of document.querySelectorAll('.be-ai')) x.hidden = false;
 $('#ideas').append(...IDEAS.map(([t, m]) => el('button', { type: 'button', class: 'ghost', onclick: () => { setMode(m); input.value = t; fit(); input.focus(); paintSend(); } }, t)));
 
 const side = (on) => { document.body.classList.toggle('show-side', on); $('#scrim').hidden = !on; };
@@ -75,7 +77,7 @@ function paintName() {
   $('#brand').textContent = host.name;
   $('#model').textContent = host.ver;
   $('#hi-name').textContent = full;
-  input.placeholder = mode === 'draw' ? '描述你想要的圖' : `問${host.name}任何事`;
+  input.placeholder = active(lim) ? '額度恢復後才能繼續問' : mode === 'draw' ? '描述你想要的圖' : `問${host.name}任何事`;
   document.title = `${full}（不是 Claude）`;
 }
 function paintStatus() {
@@ -99,7 +101,21 @@ function paintSend() {
   const b = $('#send'), w = waiting();
   b.innerHTML = w ? icons.stop : icons.up;
   b.setAttribute('aria-label', w ? '停止' : '送出');
-  b.disabled = !w && !input.value.trim() && !photo;
+  b.disabled = active(lim) || (!w && !input.value.trim() && !photo);
+}
+function paintLimit() {
+  const on = active(lim);
+  if (on) {
+    $('#limit-what').textContent = `你已達到${host.name} ${host.ver} 的使用上限`;
+    $('#limit-when').textContent = lim.until === -1 ? `恢復時間：等${host.name}心情好` : `還有 ${left(lim)}恢復`;
+  }
+  if (on === wasLimited) return;
+  wasLimited = on;
+  $('#limit').hidden = !on;
+  for (const x of [input, $('#photo'), $('#draw'), ...$('#ideas').children]) x.disabled = on;
+  paintName();
+  paintSend();
+  if (lastTurn()) paint(lastTurn());
 }
 function open(c) {
   cur = c;
@@ -137,7 +153,7 @@ function pendingNodes(t) {
 }
 function doneNodes(t) {
   const a = t.as[t.vi];
-  if (!a) return [el('p', { class: 'note' }, t.state === 'stopped' ? '你按了停止' : '這一則沒有回答'), acts(t, null)];
+  if (!a) return [el('p', { class: 'note' }, t.state === 'stopped' ? '你按了停止' : t.state === 'limited' ? '額度用完了，這一則沒有回答' : '這一則沒有回答'), acts(t, null)];
   const log = el('ol', { class: 'log', hidden: true }, (a.log.length ? a.log : [{ text: '它沒說它在想什麼' }]).map((x) => el('li', {}, x.text)));
   const head = el('button', { type: 'button', class: 'think', 'aria-expanded': 'false', onclick: () => { log.hidden = !log.hidden; head.setAttribute('aria-expanded', String(!log.hidden)); } }, `思考了 ${dur(a.sec)}`);
   head.insertAdjacentHTML('beforeend', icons.next);
@@ -146,7 +162,8 @@ function doneNodes(t) {
   if (isNew && a.text) type(body, a.text, a.img ? 2600 : 200); else body.append(md(a.text));
   return [head, log,
     a.img && el('div', { class: 'pic' + (isNew ? ' fresh' : '') }, el('img', { src: a.img, alt: `${host.name}畫的圖` })),
-    a.text && body, t.state === 'stopped' && el('p', { class: 'note' }, '重新生成被你停掉了，這是上一個版本'), acts(t, a)];
+    a.text && body, t.state === 'stopped' && el('p', { class: 'note' }, '重新生成被你停掉了，這是上一個版本'),
+    t.state === 'limited' && el('p', { class: 'note' }, '額度用完了，沒有重新生成，這是上一個版本'), acts(t, a)];
 }
 function type(box, text, delay) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return box.append(md(text));
@@ -179,12 +196,12 @@ function acts(t, a) {
     a?.img && el('a', { class: 'icon', href: a.img, download: `${host.name}-${a.id}.${a.img.slice(11, 15) === 'webp' ? 'webp' : a.img.slice(11, 14) === 'png' ? 'png' : 'jpg'}`, title: '存這張圖', 'aria-label': '存這張圖', svg: icons.save }),
     a && btn('good', '答得好', rate(1), a.fb === 1),
     a && btn('bad', '答得爛', rate(-1), a.fb === -1),
-    isLast && btn('redo', '重新生成', () => again(t)));
+    isLast && Object.assign(btn('redo', '重新生成', () => again(t)), { disabled: active(lim) }));
 }
 
 // ---------- 動作 ----------
 function submit() {
-  if (!net) return;
+  if (!net || active(lim)) return;
   const w = waiting();
   if (w) return stop(w);
   const text = input.value.trim();
@@ -216,7 +233,7 @@ function sendQ(c, t) {
   });
 }
 function again(t) {
-  if (waiting()) return;
+  if (waiting() || active(lim)) return;
   Object.assign(t, { n: t.n + 1, sent: false, state: 'pending', at: Date.now(), log: [] });
   sendQ(cur, t);
   save(cur);
@@ -251,6 +268,17 @@ function onMessage(m) {
     refresh();
     if (host.on) net.peerSeen('h');
     return;
+  }
+  if (m.k === 'lim') {
+    if (+m.v > lim.v) { lim = { until: +m.until || 0, v: +m.v }; pref.set(limKey, lim); }
+    for (const c of convs.values()) for (const t of c.turns) {
+      if (t.state !== 'pending' || !(active(lim) || m.shut === t.id)) continue;
+      net.cancel(t.mid);
+      t.state = 'limited';
+      save(c);
+      if (c === cur) paint(t);
+    }
+    return paintLimit();
   }
   const c = convs.get(m.cid);
   if (!c) return;
@@ -293,8 +321,11 @@ async function boot() {
   paintStatus();
   setMode('text');
   const secret = location.hash.slice(1);
-  if (!isSecret(secret)) { open(null); return $('#lost').showModal(); }
-  store = await openStore('gld-p-' + (await roomId(secret)));
+  if (!isSecret(secret)) { open(null); return wall($('#lost')); }
+  const room = await roomId(secret);
+  limKey = 'lim.' + room;
+  lim = pref.get(limKey, lim);
+  store = await openStore('gld-p-' + room);
   for (const c of await store.all()) convs.set(c.cid, c);
   net = await openRoom(secret, {
     me, onMessage,
@@ -302,10 +333,12 @@ async function boot() {
   });
   for (const c of convs.values()) for (const t of c.turns) if (t.state === 'pending' && !t.sent) sendQ(c, t);
   open([...convs.values()].sort((a, b) => b.upd - a.upd).find((c) => c.turns.at(-1)?.state === 'pending') ?? null);
+  paintLimit();
   net.armBye('h', { k: 'bye' });
   setInterval(() => { if (!document.hidden) hello(); }, 25_000);
   setInterval(() => {
     refresh();
+    paintLimit();
     for (const x of document.querySelectorAll('time[data-since]')) x.textContent = dur(Math.max(0, Math.round((Date.now() - x.dataset.since) / 1000)));
   }, 1000);
   const back = () => { if (document.hidden) return; paintName(); net.wake(); hello(); };
@@ -314,5 +347,4 @@ async function boot() {
   if (!nick) askNick();
 }
 addEventListener('hashchange', () => location.reload());
-$('#lost').addEventListener('cancel', (e) => e.preventDefault());
 boot();

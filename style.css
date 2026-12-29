@@ -135,6 +135,12 @@ button.think[aria-expanded="true"] svg { transform: rotate(90deg); }
 .thumb svg { width: 14px; height: 14px; }
 .fine { text-align: center; font-size: 13px; color: var(--muted); margin: 10px auto 0; line-height: 1.5; text-wrap: balance; }
 
+.limit { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; background: var(--bag-soft); color: var(--bag); border-radius: 14px; padding: 10px 16px; margin-bottom: 8px; font-size: 15px; text-align: left; }
+.limit b { font-weight: 600; }
+.limit span { font-variant-numeric: tabular-nums; }
+.box:has(textarea:disabled) { background: var(--bubble); box-shadow: none; }
+textarea:disabled { cursor: not-allowed; }
+
 /* 空白的新對話 */
 .hello { display: none; text-align: center; padding: 0 18px 22px; }
 .hello .face { margin: 0 auto 10px; }
@@ -148,6 +154,7 @@ button.think[aria-expanded="true"] svg { transform: rotate(90deg); }
 .empty .dock { margin-bottom: auto; }
 
 dialog { border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink); padding: 26px; width: min(430px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+.walled > :not(dialog) { display: none !important; }
 dialog::backdrop { background: rgb(20 15 10 / .5); }
 dialog h2 { font: 600 24px/1.35 var(--serif); margin: 10px 0 8px; }
 dialog form, .stack { display: grid; gap: 14px; }
@@ -176,6 +183,7 @@ dialog label input { color: var(--ink); }
 .live { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; color: var(--muted); padding: 4px 4px 8px; }
 .live b { color: var(--bag); font-weight: 600; }
 .live .topic { flex: 1 0 100%; color: var(--ink); font-size: 16px; font-weight: 600; max-height: 3.2em; overflow-y: auto; overflow-wrap: anywhere; }
+.lock { margin-left: auto; padding: 4px 12px; font-size: 14px; color: var(--ink); }
 .chips { display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 8px; scrollbar-width: thin; }
 .chips button { flex: none; font-size: 14px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--card); }
 .chips button:hover { border-color: var(--muted); }

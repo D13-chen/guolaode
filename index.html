@@ -25,7 +25,7 @@
   <nav id="list"></nav>
   <div class="side-foot">
     <button class="row" id="rename" type="button"></button>
-    <a class="row" href="ai.html">換我當 AI</a>
+    <a class="row be-ai" href="ai.html" hidden>換我當 AI</a>
   </div>
 </aside>
 <div id="scrim" hidden></div>
@@ -38,6 +38,7 @@
   <section id="thread"><div class="lane" id="lane" aria-live="polite"></div></section>
   <div class="hello"><div id="mascot"></div><h2 id="greet"></h2><p>真人在回，不是 Claude</p></div>
   <div class="dock">
+    <div class="limit" id="limit" role="status" hidden><b id="limit-what"></b><span id="limit-when"></span></div>
     <form class="box" id="ask">
       <div class="thumb" id="thumb" hidden><img alt="要附上的照片"><button type="button" aria-label="拿掉照片"></button></div>
       <textarea id="input" rows="1" maxlength="4000" aria-label="你的問題"></textarea>
@@ -72,7 +73,7 @@
   <div class="stack">
     <div><div id="lost-face"></div><h2>你需要一個邀請連結</h2>
     <p>請當 AI 的那個人把完整的連結傳給你。連結後面有一串英文數字，少了就進不去。</p></div>
-    <div class="ends"><a class="solid" style="text-decoration:none" href="ai.html">我來當 AI</a></div>
+    <div class="ends be-ai" hidden><a class="solid" style="text-decoration:none" href="ai.html">我來當 AI</a></div>
   </div>
 </dialog>
 </body>

@@ -13,6 +13,7 @@ const td = new TextDecoder();
 const hex = (u8) => [...u8].map((b) => b.toString(16).padStart(2, '0')).join('');
 const sha = async (s) => new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(s)));
 
+export const ownerMark = async (key) => hex(await sha('gld-owner|' + key));
 export const newId = (bytes = 8) => hex(crypto.getRandomValues(new Uint8Array(bytes)));
 export const newSecret = () =>
   btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))))

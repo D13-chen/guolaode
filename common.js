@@ -1,5 +1,7 @@
 // 兩個頁面共用的小工具
 export const DEFAULT_AI = { name: '過勞德', ver: 'Oops 6.7' };
+// 後台只開放給拿到專屬連結的人；這是那把鑰匙的指紋。改成 '' 就變成任何人都能當 AI
+export const OWNER = '80dba6bc327a9d099cdbc27d39b66b343617eac90ecfb8fa32ef766c48b4fa3e';
 
 export const $ = (s, r = document) => r.querySelector(s);
 
@@ -133,6 +135,13 @@ export const pref = {
   set: (k, v) => { try { localStorage.setItem('gld.' + k, JSON.stringify(v)); } catch { /* 無痕模式 */ } },
 };
 
+// 關不掉的視窗：Chrome 連按兩次 Esc 會硬關，所以關掉就再打開
+export function wall(d) {
+  document.body.classList.add('walled');
+  d.addEventListener('close', () => d.showModal());
+  d.showModal();
+}
+
 let toastTimer;
 export function toast(text) {
   let t = $('#toast');
@@ -145,7 +154,10 @@ export function toast(text) {
 export async function copy(text, done = '已複製') {
   try { await navigator.clipboard.writeText(text); toast(done); } catch { toast('瀏覽器不讓我複製，請自己選取文字'); }
 }
-export const dur = (s) => (s < 60 ? `${s} 秒` : `${Math.floor(s / 60)} 分 ${s % 60} 秒`);
+export const dur = (s) => (s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小時 ${Math.floor((s % 3600) / 60)} 分`);
+// 使用上限：until 是恢復的時間點，-1＝等後台手動恢復
+export const active = (l) => !!l && (l.until === -1 || l.until > Date.now());
+export const left = (l) => dur(Math.max(0, Math.ceil((l.until - Date.now()) / 1000)));
 
 // 輸入框自動長高；中文輸入法選字時的 Enter 不送出；手機上 Enter 是換行
 export function composer(ta, submit) {
