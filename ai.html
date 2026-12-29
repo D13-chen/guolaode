@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>過勞德後台</title>
+<meta name="description" content="你來扮演 AI，回答同學的問題。這不是 Claude，和 Anthropic 無關。">
+<meta name="robots" content="noindex">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;600&display=swap">
+<link rel="stylesheet" href="style.css">
+<script defer src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js" integrity="sha384-u4uqeACkFcoKl57rBQJHVGDd1pqhW4w8X3WjTu1ZksPdxoLqdt34jpoNkJisE25W" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
+<script type="module" src="host.js"></script>
+</head>
+<body class="host">
+<aside id="side" aria-label="同學的對話">
+  <div class="brand" id="brand">過勞德後台</div>
+  <button class="row" id="invite" type="button"></button>
+  <h2 class="side-h">同學的對話</h2>
+  <nav id="list"></nav>
+  <div class="side-foot">
+    <button class="row" id="sound" type="button" aria-pressed="true"></button>
+    <button class="row" id="settings" type="button"></button>
+  </div>
+</aside>
+<div id="scrim" hidden></div>
+<main>
+  <header class="bar">
+    <button class="icon only-small" id="menu" type="button" aria-label="打開對話列表"></button>
+    <h1 class="grow clip" id="title"></h1>
+    <button class="ghost" id="retitle" type="button" hidden>改標題</button>
+    <span class="pill" id="status">連線中</span>
+  </header>
+  <section id="thread">
+    <div class="start" id="start">
+      <div id="mascot"></div>
+      <h2>把連結傳給同學，你就開始上班</h2>
+      <p>同學問的問題會出現在這裡，並且發出提示音。這一頁要開著，他才會看到你在線上。</p>
+      <div class="qr" id="qr"></div>
+      <div class="copyline"><input class="field" id="link" readonly aria-label="邀請連結"><button class="solid" id="copy" type="button">複製</button></div>
+    </div>
+    <div class="lane" id="lane"></div>
+  </section>
+  <div class="dock" id="dock" hidden>
+    <div class="live" id="live"></div>
+    <div class="chips states" id="states" role="group" aria-label="思考狀態，按了他馬上看到"></div>
+    <form class="box" id="reply">
+      <div id="write">
+        <div class="chips" id="canned" role="group" aria-label="罐頭回覆，按了會放進輸入框" style="padding:0 4px 4px"></div>
+      </div>
+      <div id="padbox" hidden></div>
+      <textarea id="input" rows="2" maxlength="8000" aria-label="你的回答"></textarea>
+      <div class="box-row">
+        <button class="toggle" id="draw" type="button" aria-pressed="false"></button>
+        <span class="model" id="hint">**粗體**、- 清單 都能用</span>
+        <button class="send" id="send" type="submit" aria-label="送出回答"></button>
+      </div>
+    </form>
+  </div>
+</main>
+
+<dialog id="set">
+  <form method="dialog">
+    <h2 style="margin-top:0">設定</h2>
+    <label for="ai-name">名字<input class="field" id="ai-name" maxlength="16" required autocomplete="off"></label>
+    <label for="ai-ver">版本<input class="field" id="ai-ver" maxlength="20" autocomplete="off"></label>
+    <div class="ends"><button class="ghost" id="reset" type="button">換新的邀請連結</button><button class="solid" type="submit">存好</button></div>
+    <p class="note" id="reset-note">換新連結後，拿舊連結的人就問不到你了。舊對話會留在這台裝置，但不會再顯示。</p>
+  </form>
+</dialog>
+<dialog id="ti">
+  <form method="dialog">
+    <label for="ti-in">對話標題（他的側欄也會跟著改）<input class="field" id="ti-in" maxlength="40" required autocomplete="off"></label>
+    <div class="ends"><button class="solid" type="submit">改標題</button></div>
+  </form>
+</dialog>
+</body>
+</html>
